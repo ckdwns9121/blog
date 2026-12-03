@@ -25,7 +25,7 @@ const defaultFileSystem: SearchIndexFileSystem = nodeFileSystem;
 export const MAX_SEARCH_INDEX_BYTES = 1024 * 1024;
 
 export function getSearchIndexPath(cwd = process.cwd()): string {
-  return path.join(cwd, "public", "search-index.json");
+  return path.join(cwd, ".cache", "search-index.json");
 }
 
 function defaultTempPath(outputPath: string): string {

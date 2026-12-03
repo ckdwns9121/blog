@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { join } from "node:path";
 import { getAllPosts, getPostByPageId } from "../src/features/notion/service/notion-client";
 import { convertPostImages, saveImageMapping, loadImageMapping, type OptimizedImage } from "./convertImages";
 import { collectPostBuildData } from "./postBuildData";
@@ -15,6 +16,7 @@ async function main() {
 
     // 실패한 빌드가 이전 검색 데이터를 유효한 새 결과처럼 남기지 않도록 먼저 제거
     const searchIndexPath = getSearchIndexPath();
+    await removeSearchIndex(join(process.cwd(), "public", "search-index.json"));
     await removeSearchIndex(searchIndexPath);
 
     // 1. 기존 매핑 로드

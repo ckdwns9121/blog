@@ -6,13 +6,13 @@
  */
 import { POST } from "./route";
 import { revalidatePath } from "next/cache";
-import { getAllPosts } from "@/features/notion/service/notion-client";
+import { getPagesForRevalidation } from "@/features/notion/service/notion-client";
 import type { NotionPost } from "@/features/notion/types";
 import { getRedisClient } from "@/shared/utils/redis";
 
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
 // 노트를 걸러내지 않는 쪽(features/notion 서비스)을 써야 노트 변경이 잡힌다.
-jest.mock("@/features/notion/service/notion-client", () => ({ getAllPosts: jest.fn() }));
+jest.mock("@/features/notion/service/notion-client", () => ({ getPagesForRevalidation: jest.fn() }));
 // entities/note/api 가 배럴을 가져오는데, 배럴은 jest 가 못 읽는 ESM UI 의존성을 끌고 온다.
 jest.mock("@/features/notion", () => ({}));
 jest.mock("@/app/init-post-api", () => ({}));
@@ -57,7 +57,7 @@ function page(slug: string, updatedAt: Date, contentType: NotionPost["contentTyp
 
 const post = (slug: string, updatedAt: Date) => page(slug, updatedAt, "post");
 const note = (title: string, updatedAt: Date) => page(title, updatedAt, "note");
-const pages = (...items: NotionPost[]) => jest.mocked(getAllPosts).mockResolvedValue(items);
+const pages = (...items: NotionPost[]) => jest.mocked(getPagesForRevalidation).mockResolvedValue(items);
 
 const revalidatedPaths = () => jest.mocked(revalidatePath).mock.calls.map(([path]) => path);
 
@@ -76,7 +76,7 @@ describe("authorization", () => {
 
   it("rejects a wrong token without consulting Notion", async () => {
     expect((await POST(request({}, "wrong-secret"))).status).toBe(401);
-    expect(getAllPosts).not.toHaveBeenCalled();
+    expect(getPagesForRevalidation).not.toHaveBeenCalled();
   });
 
   it("rejects every request when the server has no secret configured", async () => {
@@ -90,7 +90,7 @@ describe("targeted revalidation", () => {
     const response = await POST(request({ slug: "my-post" }));
 
     expect(response.status).toBe(200);
-    expect(getAllPosts).not.toHaveBeenCalled();
+    expect(getPagesForRevalidation).not.toHaveBeenCalled();
     expect(revalidatedPaths()).toContain("/posts/my-post");
     expect(revalidatedPaths()).toContain("/");
     expect(revalidatedPaths()).not.toContain("/notes");
@@ -107,8 +107,8 @@ describe("targeted revalidation", () => {
     const response = await POST(request({ note: "오늘의-생각" }));
 
     expect(await response.json()).toMatchObject({ reason: "note" });
-    expect(getAllPosts).not.toHaveBeenCalled();
-    expect(revalidatedPaths()).toEqual(["/notes/오늘의-생각", "/notes"]);
+    expect(getPagesForRevalidation).not.toHaveBeenCalled();
+    expect(revalidatedPaths()).toEqual(["/notes/오늘의-생각", "/notes", "/search-index.json"]);
   });
 });
 
@@ -175,7 +175,7 @@ describe("recent-change revalidation", () => {
 
   it("invalidates nothing when the post list cannot be loaded", async () => {
     // 무효화만 해두면 다음 방문자가 실패하는 렌더링을 떠안는다. 그래서 건드리지 않고 알린다.
-    jest.mocked(getAllPosts).mockRejectedValue(new Error("Notion unavailable"));
+    jest.mocked(getPagesForRevalidation).mockRejectedValue(new Error("Notion unavailable"));
     const logged = jest.spyOn(console, "error").mockImplementation(() => {});
 
     const response = await POST(request({}));
@@ -190,7 +190,7 @@ describe("note revalidation", () => {
   const editedAt = new Date(Date.now() - HOUR);
 
   it("revalidates a new note and the notes list", async () => {
-    // 예전에는 entities/post 의 getAllPosts 로 변경을 봤는데, 그 함수는 노트를 걸러낸다.
+    // 예전에는 entities/post 의 getPagesForRevalidation 로 변경을 봤는데, 그 함수는 노트를 걸러낸다.
     // 그래서 노트만 새로 쓰면 아무것도 지워지지 않아 /notes 가 갱신되지 않았다.
     pages(note("오늘의 생각", editedAt));
 
@@ -255,6 +255,23 @@ describe("revalidation ledger", () => {
     expect(await response.json()).toMatchObject({ posts: 1, skipped: 0 });
     expect(revalidatedPaths()).toContain("/posts/fresh");
     expect(ledger.get("revalidate:page:id-fresh")).toBe(editedAgain.toISOString());
+  });
+
+  it("withdraws a post even after a missed cron, keeps its title private, and handles republication", async () => {
+    const old = new Date(Date.now() - 72 * HOUR);
+    const article = post("private-title", old);
+    pages({ ...article, published: false });
+    const result = await (await POST(request({}))).json();
+    expect(revalidatePath).toHaveBeenCalledWith("/posts/[slug]", "layout");
+    expect(result.revalidated).toEqual(expect.arrayContaining(["/", "/sitemap.xml", "/feed.json", "/search-index.json"]));
+    expect(JSON.stringify(result)).not.toContain(article.slug);
+    jest.mocked(revalidatePath).mockClear();
+    await POST(request({}));
+    expect(revalidatePath).not.toHaveBeenCalled();
+
+    pages(article);
+    await POST(request({}));
+    expect(revalidatedPaths()).toContain("/posts/private-title");
   });
 
   it("keeps notes in the same ledger", async () => {

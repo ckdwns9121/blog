@@ -1,6 +1,6 @@
 import { Client } from "@notionhq/client";
 import { adaptNotionBlocksToContentBlocks } from "../utils/blockAdapter";
-import { getPostBlocks, tagSlug } from "./notion-client";
+import { getAllPosts, getPagesForRevalidation, getPostBySlug, getPostBlocks, isNotionNotFoundError, tagSlug } from "./notion-client";
 
 jest.mock("@notionhq/client", () => ({
   Client: jest.fn(),
@@ -18,15 +18,19 @@ describe("tagSlug", () => {
   });
 });
 
-describe("getPostBlocks", () => {
+describe("Notion posts", () => {
   const originalApiKey = process.env.NOTION_API_KEY;
   const listBlocks = jest.fn();
+  const retrieve = jest.fn();
+  const search = jest.fn();
 
   beforeAll(() => {
     process.env.NOTION_API_KEY = "test-api-key";
     mockClient.mockImplementation(
       () =>
         ({
+          pages: { retrieve },
+          search,
           blocks: {
             children: {
               list: listBlocks,
@@ -42,6 +46,25 @@ describe("getPostBlocks", () => {
     } else {
       process.env.NOTION_API_KEY = originalApiKey;
     }
+  });
+
+  it("keeps drafts visible only to revalidation and rejects their detail URL before loading blocks", async () => {
+    const draft = {
+      object: "page",
+      id: "4282acd7-2313-8155-be29-c82254646bea",
+      properties: {
+        published: { type: "checkbox", checkbox: false },
+        title: { type: "title", title: [{ plain_text: "Draft" }] },
+      },
+    };
+    search.mockResolvedValue({ results: [draft], has_more: false });
+    retrieve.mockResolvedValue(draft);
+
+    expect(await getPagesForRevalidation()).toMatchObject([{ published: false }]);
+    expect(await getAllPosts()).toEqual([]);
+    const slug = "draft-4282acd723138155be29c82254646bea";
+    await expect(getPostBySlug(slug).catch(isNotionNotFoundError)).resolves.toBe(true);
+    expect(listBlocks).not.toHaveBeenCalled();
   });
 
   it("preserves heading four text and adapts link previews as bookmarks", async () => {
