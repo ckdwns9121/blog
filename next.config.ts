@@ -27,6 +27,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  outputFileTracingIncludes: { "/search-index.json": ["./.cache/search-index.json"] },
   // 이미지 최적화
   // `build:images`가 빌드 때 내려받아 WebP로 바꾼 이미지는 public/images에 있고,
   // 그 파일들을 다시 /_next/image로 넘기면 Vercel Image Optimization 변환 한도만

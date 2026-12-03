@@ -6,7 +6,6 @@ import type {
   NotionBlockType,
   NotionRichText,
   NotionPropertyValue,
-  NotionCheckboxProperty,
   NotionTitleProperty,
   NotionRichTextProperty,
   NotionMultiSelectProperty,
@@ -160,12 +159,16 @@ function getClient(): Client {
  * 전체 목록을 다시 받아오면 요청 수가 글 수의 제곱으로 늘어 속도 제한에 걸리기 때문이다.
  */
 export async function getAllPosts(): Promise<NotionPost[]> {
+  const fetchPublished = async () => (await getPagesForRevalidation()).filter((page) => page.published);
+  // 재검증 직후의 렌더가 이전 목록을 다시 캐시하지 않도록 빌드에서만 메모한다.
+  if (process.env.NEXT_PHASE !== "phase-production-build") return fetchPublished();
+
   const now = Date.now();
   if (allPostsMemo && now - allPostsMemo.createdAt < ALL_POSTS_MEMO_TTL_MS) {
     return allPostsMemo.promise;
   }
 
-  const promise = fetchAllPosts();
+  const promise = fetchPublished();
   allPostsMemo = { promise, createdAt: now };
   promise.catch(() => {
     if (allPostsMemo?.promise === promise) allPostsMemo = null;
@@ -174,7 +177,7 @@ export async function getAllPosts(): Promise<NotionPost[]> {
   return promise;
 }
 
-async function fetchAllPosts(): Promise<NotionPost[]> {
+export async function getPagesForRevalidation(): Promise<NotionPost[]> {
   const results: NotionPost[] = [];
   let cursor: string | undefined;
   let hasMore = true;
@@ -204,10 +207,10 @@ async function fetchAllPosts(): Promise<NotionPost[]> {
           const notionPage = pageData as NotionPage;
           const properties = notionPage.properties;
 
-          const publishedProperty = properties.published as NotionCheckboxProperty | undefined;
+          const publishedProperty = properties.published;
           const titleProperty = getPlainText(properties.title);
 
-          if (publishedProperty?.checkbox && titleProperty) {
+          if (publishedProperty?.type === "checkbox" && titleProperty) {
             const originalSlug = getPlainText(properties.slug);
             const generatedSlug = slugify(titleProperty);
             const baseSlug = originalSlug || generatedSlug || "post";
@@ -297,6 +300,10 @@ export async function getPostByPageId(pageId: string, fetchContent = true): Prom
   }
 
   const page = pageData as NotionPage;
+  const flag = page.properties.published;
+  if (flag?.type !== "checkbox" || !flag.checkbox) {
+    throw Object.assign(new Error("Post is not published"), { code: "object_not_found" });
+  }
 
   // 블록 조회: 캐시 우선, 미스 시 API 호출
   let blocks: NotionBlock[] = [];

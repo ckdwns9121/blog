@@ -2,7 +2,7 @@ import { timingSafeEqual } from "crypto";
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 // 배럴(@/features/notion)은 UI 컴포넌트까지 끌고 오므로 서비스 모듈을 직접 가져온다.
-import { getAllPosts } from "@/features/notion/service/notion-client";
+import { getPagesForRevalidation } from "@/features/notion/service/notion-client";
 import type { NotionPost } from "@/features/notion/types";
 import { noteSlug } from "@/entities/note/api";
 import { getRedisClient } from "@/shared/utils/redis";
@@ -24,10 +24,8 @@ import "@/app/init-post-api";
  *   2. 지운 직후에는 호출한 쪽(.github/workflows/revalidate.yaml)이 그 경로를 한 번씩
  *      요청해 캐시를 다시 채운다. 응답의 revalidated 목록이 그 입력이다.
  *
- * 글과 노트는 같은 Notion 데이터베이스에 있고 type 속성으로만 갈린다. 그래서 변경 감지는
- * 노트를 걸러내지 않는 features/notion 의 getAllPosts 로 한다. (entities/post 의 getAllPosts 는
- * 노트를 빼고 돌려주므로, 그걸 쓰면 노트만 새로 썼을 때 아무것도 갱신되지 않는다.)
- * 노트가 바뀌면 그 노트와 /notes 만 지운다. 홈·피드·사이트맵에는 노트가 실리지 않는다.
+ * 비공개 전환은 마지막 확인 시각과 무관하게 처리한다. 비공개 제목·주소는
+ * 응답이나 Actions 로그에 남기지 않고 상세 페이지 캐시를 무효화한다.
  *
  * 호출 방법:
  *   POST /api/revalidate
@@ -176,14 +174,14 @@ export async function POST(request: Request) {
   // 특정 글만 갱신하는 경로. 목록 조회 없이 끝나므로 Notion을 부르지 않는다.
   if (typeof body.slug === "string" && body.slug.trim()) {
     const slug = body.slug.trim();
-    const revalidated = revalidateAll([`/posts/${slug}`, ...POST_LIST_PATHS]);
+    const revalidated = revalidateAll([`/posts/${slug}`, ...POST_LIST_PATHS, "/search-index.json"]);
     return NextResponse.json({ revalidated, posts: 1, reason: "slug" });
   }
 
   // 특정 노트만 갱신하는 경로. 주소에 쓰인 slug 를 그대로 받는다.
   if (typeof body.note === "string" && body.note.trim()) {
     const slug = body.note.trim();
-    const revalidated = revalidateAll([`/notes/${slug}`, ...NOTE_LIST_PATHS]);
+    const revalidated = revalidateAll([`/notes/${slug}`, ...NOTE_LIST_PATHS, "/search-index.json"]);
     return NextResponse.json({ revalidated, posts: 1, reason: "note" });
   }
 
@@ -191,7 +189,7 @@ export async function POST(request: Request) {
 
   let pages: NotionPost[];
   try {
-    pages = await getAllPosts();
+    pages = await getPagesForRevalidation();
   } catch (error) {
     // 목록을 못 받으면 무엇이 바뀌었는지 알 수 없다. 이때 경로를 무효화하면
     // 다음 방문자가 실패하는 렌더링을 떠안게 되므로, 아무것도 건드리지 않고
@@ -201,23 +199,29 @@ export async function POST(request: Request) {
   }
 
   const threshold = Date.now() - lookbackHours * 60 * 60 * 1000;
-  const recentPages = pages.filter((page) => new Date(page.updatedAt).getTime() >= threshold);
+  const ledger = await readLedger(pages.map((page) => page.id));
+  const candidates = pages.filter((page) =>
+    !page.published || ledger?.get(page.id) === "unpublished" || new Date(page.updatedAt).getTime() >= threshold
+  );
+  const revision = (page: NotionPost) => page.published ? page.updatedAt : "unpublished";
+  const changedPages = candidates.filter((page) => ledger?.get(page.id) !== revision(page));
+  const skipped = candidates.length - changedPages.length;
 
-  // 이미 같은 수정으로 지운 페이지는 건너뛴다. 장부가 없으면 전부 지운다.
-  const ledger = await readLedger(recentPages.map((page) => page.id));
-  const changedPages = ledger ? recentPages.filter((page) => ledger.get(page.id) !== page.updatedAt) : recentPages;
-  const skipped = recentPages.length - changedPages.length;
-
-  // 지울 것이 없으면 목록도 지우지 않는다. 지우면 다음 방문자가 다시 렌더를 기다린다.
-  // 삭제·비공개 전환은 updatedAt으로 잡히지 않으니 slug 나 note 를 지정해 수동으로 실행한다.
   if (changedPages.length === 0) {
     return NextResponse.json({ revalidated: [], posts: 0, skipped, lookbackHours, reason: "recent" });
   }
 
-  const revalidated = revalidateAll([...changedPages.map(pathFor), ...listPathsFor(changedPages)]);
+  const publicPaths = changedPages.filter((page) => page.published).map(pathFor);
+  if (changedPages.some((page) => !page.published)) {
+    // 주소와 type도 함께 바뀔 수 있다. 이전 URL과 이전/다음 글 링크까지 갱신한다.
+    revalidatePath("/posts/[slug]", "layout");
+    revalidatePath("/notes/[slug]", "page");
+    publicPaths.push(...POST_LIST_PATHS, ...NOTE_LIST_PATHS);
+  }
+  const revalidated = revalidateAll([...new Set([...publicPaths, ...listPathsFor(changedPages), "/search-index.json"])]);
 
   if (ledger) {
-    await writeLedger(changedPages.map((page) => [page.id, page.updatedAt] as const));
+    await writeLedger(changedPages.map((page) => [page.id, revision(page)] as const));
   }
 
   return NextResponse.json({
