@@ -92,6 +92,11 @@ code {
   overflow: hidden;
 }
 
+/* 눈이 내리는 동안 바닥에 쌓인 눈이 푸터 글씨를 덮지 않게 여백을 둔다(features/snow). */
+html[data-snow="on"] footer {
+  padding-bottom: 3.5rem;
+}
+
 /* Search result highlight styles */
 mark {
   background-color: #fef3c7;

@@ -10,7 +10,7 @@ import {
   createThemeTogglePlugin,
 } from "@/shared/ui";
 import type { HeaderPlugin } from "@/shared/ui";
-import { ChristmasDecoration } from "@/features/christmas";
+import { SnowDecoration } from "@/features/snow";
 
 interface ClientLayoutProps {
   children: React.ReactNode;
@@ -32,7 +32,7 @@ export function ClientLayout({ children }: ClientLayoutProps) {
       <main id="main-content" className="flex-1 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 w-full" tabIndex={-1}>
         {children}
       </main>
-      <ChristmasDecoration />
+      <SnowDecoration />
     </>
   );
 }
