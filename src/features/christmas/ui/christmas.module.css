@@ -1,0 +1,229 @@
+/* ───────── 트리 ───────── */
+
+.treeButton {
+  position: fixed;
+  right: 1rem;
+  /* 모바일 글 페이지의 목차 버튼(bottom-6 right-6)과 겹치지 않게 그 위에 둔다. */
+  bottom: 5.5rem;
+  z-index: 30;
+  width: 3.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  line-height: 0;
+  transition: transform 0.2s ease;
+}
+
+.treeButton:hover {
+  transform: translateY(-2px) rotate(-3deg);
+}
+
+.treeStatic {
+  composes: treeButton;
+  cursor: default;
+  pointer-events: none;
+}
+
+@media (min-width: 1024px) {
+  .treeButton {
+    right: 1.5rem;
+    bottom: 1.5rem;
+    width: 5rem;
+  }
+}
+
+@media print {
+  .treeButton {
+    display: none;
+  }
+}
+
+.tree {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.12));
+}
+
+.snow {
+  fill: #eef2f4;
+}
+
+:global(.dark) .snow {
+  fill: #c9d3dc;
+  opacity: 0.85;
+}
+
+.garland {
+  fill: none;
+  stroke: #f3e3b3;
+  stroke-width: 1.6;
+  stroke-dasharray: 2 3;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+.light {
+  animation: twinkle 1.8s ease-in-out infinite;
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 2px currentColor);
+  }
+  50% {
+    opacity: 0.35;
+    filter: none;
+  }
+}
+
+.star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: starPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes starPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 2px #f6c945);
+  }
+  50% {
+    transform: scale(1.12);
+    filter: drop-shadow(0 0 6px #f6c945);
+  }
+}
+
+/* ───────── 루돌프 ───────── */
+
+.flight {
+  position: fixed;
+  top: 50%;
+  left: 0;
+  z-index: 45;
+  width: clamp(130px, 18vw, 220px);
+  pointer-events: none;
+  will-change: transform;
+  /* 슝~: 천천히 들어와 가운데를 빠르게 지나고 오른쪽에서 살짝 풀린다. */
+  animation: fly 2.8s cubic-bezier(0.5, 0.05, 0.4, 1) forwards;
+}
+
+@keyframes fly {
+  from {
+    transform: translate3d(calc(-100% - 40px), -50%, 0);
+  }
+  to {
+    transform: translate3d(calc(100vw + 40px), -50%, 0);
+  }
+}
+
+.bob {
+  position: relative;
+  animation: bob 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes bob {
+  from {
+    transform: translateY(-10px) rotate(-4deg);
+  }
+  to {
+    transform: translateY(10px) rotate(3deg);
+  }
+}
+
+.rudolph {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* 지나간 자리에 남는 빛 꼬리 */
+.streak {
+  position: absolute;
+  top: 48%;
+  right: 70%;
+  width: 60vw;
+  max-width: 520px;
+  height: 3px;
+  border-radius: 9999px;
+  background: linear-gradient(to right, transparent, rgb(255 210 120 / 0.55) 70%, rgb(255 120 100 / 0.8));
+  filter: blur(0.5px);
+}
+
+.streak::after {
+  content: "";
+  position: absolute;
+  top: 14px;
+  right: 8%;
+  width: 70%;
+  height: 2px;
+  border-radius: inherit;
+  background: linear-gradient(to right, transparent, rgb(255 230 160 / 0.45));
+}
+
+.legFront,
+.legBack {
+  transform-box: fill-box;
+  animation: gallop 0.35s ease-in-out infinite alternate;
+}
+
+.legFront {
+  transform-origin: left center;
+}
+
+.legBack {
+  transform-origin: right center;
+  animation-delay: -0.17s;
+}
+
+@keyframes gallop {
+  from {
+    transform: rotate(-10deg);
+  }
+  to {
+    transform: rotate(12deg);
+  }
+}
+
+.scarfTail {
+  transform-box: fill-box;
+  transform-origin: right center;
+  animation: flutter 0.25s ease-in-out infinite alternate;
+}
+
+@keyframes flutter {
+  from {
+    transform: rotate(-8deg) scaleX(0.95);
+  }
+  to {
+    transform: rotate(6deg) scaleX(1.05);
+  }
+}
+
+.noseGlow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: noseGlow 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes noseGlow {
+  from {
+    transform: scale(0.85);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(1.25);
+    opacity: 1;
+  }
+}
+
+.sparkles {
+  animation: twinkle 0.5s ease-in-out infinite;
+}
