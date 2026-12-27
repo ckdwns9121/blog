@@ -3,7 +3,6 @@
 import { useMemo } from "react";
 import {
   Header,
-  createLogoPlugin,
   createNavigationPlugin,
   createSearchPlugin,
   createMobileSearchPlugin,
@@ -18,7 +17,7 @@ interface ClientLayoutProps {
 export function ClientLayout({ children }: ClientLayoutProps) {
   // 헤더 플러그인 생성
   const headerPlugins: HeaderPlugin[] = useMemo(
-    () => [createLogoPlugin(), createNavigationPlugin(), createSearchPlugin(), createThemeTogglePlugin()],
+    () => [createNavigationPlugin(), createSearchPlugin(), createThemeTogglePlugin()],
     []
   );
 
