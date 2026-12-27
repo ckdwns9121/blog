@@ -19,7 +19,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider attribute="class" enableSystem={true} disableTransitionOnChange={false}>
+      {/* 처음 온 방문자는 다크 모드로 본다. 토글로 고른 테마는 그대로 기억한다. */}
+      <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={true} disableTransitionOnChange={false}>
         {children}
       </ThemeProvider>
     </QueryClientProvider>
